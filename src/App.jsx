@@ -1,11 +1,11 @@
-
 import React, { useState, useEffect, useMemo } from 'react';
 import { initializeApp } from 'firebase/app';
 import { getDatabase, ref, onValue, set, remove, update } from 'firebase/database';
 import {
   Volume2, Turtle, Star, Sparkles, BookOpen, Gamepad2,
   ShieldCheck, Plus, Trash2, Users, RotateCcw, CheckCircle2,
-  XCircle, Baby, Smile, GraduationCap, Rocket, Heart, LogOut
+  XCircle, Baby, Smile, GraduationCap, Rocket, Heart, LogOut,
+  UserPlus, LogIn, Play, Award, ArrowRight
 } from 'lucide-react';
 
 const firebaseConfig = {
@@ -37,7 +37,9 @@ const AGE_GROUPS = [
     color: "from-pink-500 to-rose-500",
     bgLight: "bg-pink-50 border-pink-200 text-pink-700",
     badge: "Dokun & Dinle",
-    icon: Baby
+    icon: Baby,
+    previewEmoji: "🐱",
+    previewWord: "Cat"
   },
   {
     id: "3-5",
@@ -46,7 +48,9 @@ const AGE_GROUPS = [
     color: "from-amber-400 to-orange-500",
     bgLight: "bg-amber-50 border-amber-200 text-amber-700",
     badge: "Sesli Bulmaca",
-    icon: Smile
+    icon: Smile,
+    previewEmoji: "🌈",
+    previewWord: "Rainbow"
   },
   {
     id: "6-8",
@@ -55,7 +59,9 @@ const AGE_GROUPS = [
     color: "from-emerald-400 to-teal-600",
     bgLight: "bg-emerald-50 border-emerald-200 text-emerald-700",
     badge: "Okuma & Oyun",
-    icon: GraduationCap
+    icon: GraduationCap,
+    previewEmoji: "📚",
+    previewWord: "Book"
   },
   {
     id: "9-12",
@@ -64,7 +70,9 @@ const AGE_GROUPS = [
     color: "from-indigo-500 to-purple-600",
     bgLight: "bg-indigo-50 border-indigo-200 text-indigo-700",
     badge: "Hızlı Düello",
-    icon: Rocket
+    icon: Rocket,
+    previewEmoji: "🚀",
+    previewWord: "Space"
   }
 ];
 
@@ -106,7 +114,37 @@ const DEFAULT_CARDS = [
 ];
 
 export default function App() {
-  const [selectedAge, setSelectedAge] = useState("3-5");
+  const [hasEntered, setHasEntered] = useState(() => {
+    try {
+      return localStorage.getItem("minikdil_entered") === "1";
+    } catch {
+      return false;
+    }
+  });
+
+  const [authMode, setAuthMode] = useState("register"); // register | login
+  const [regName, setRegName] = useState("");
+  const [regParentNote, setRegParentNote] = useState("");
+  const [loginName, setLoginName] = useState("");
+  const [loginAdminPass, setLoginAdminPass] = useState("");
+
+  const [profiles, setProfiles] = useState(() => {
+    try {
+      const saved = localStorage.getItem("minikdil_profiles");
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [selectedAge, setSelectedAge] = useState(() => {
+    try {
+      return localStorage.getItem("minikdil_age") || "0-2";
+    } catch {
+      return "0-2";
+    }
+  });
+
   const [selectedCategory, setSelectedCategory] = useState("Tümü");
   const [activeTab, setActiveTab] = useState("cards");
   const [cards, setCards] = useState(() => {
@@ -120,18 +158,18 @@ export default function App() {
 
   const [stars, setStars] = useState(() => {
     try {
-      return Number(localStorage.getItem("minikdil_stars") || 12);
+      return Number(localStorage.getItem("minikdil_stars") || 0);
     } catch {
-      return 12;
+      return 0;
     }
   });
 
   const [favorites, setFavorites] = useState(() => {
     try {
       const saved = localStorage.getItem("minikdil_favs");
-      return saved ? JSON.parse(saved) : ["c1", "c5"];
+      return saved ? JSON.parse(saved) : [];
     } catch {
-      return ["c1", "c5"];
+      return [];
     }
   });
 
@@ -150,7 +188,7 @@ export default function App() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminPassInput, setAdminPassInput] = useState("");
   const [newCard, setNewCard] = useState({
-    age: "3-5",
+    age: "0-2",
     category: "Hayvanlar",
     emoji: "🦁",
     en: "",
@@ -162,6 +200,29 @@ export default function App() {
   const [quizQuestion, setQuizQuestion] = useState(null);
   const [quizOptions, setQuizOptions] = useState([]);
   const [quizResult, setQuizResult] = useState(null);
+
+  const showToast = (msg) => {
+    setFeedback(msg);
+    setTimeout(() => setFeedback(""), 2000);
+  };
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("minikdil_entered", hasEntered ? "1" : "0");
+    } catch {}
+  }, [hasEntered]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("minikdil_profiles", JSON.stringify(profiles));
+    } catch {}
+  }, [profiles]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("minikdil_age", selectedAge);
+    } catch {}
+  }, [selectedAge]);
 
   useEffect(() => {
     try {
@@ -248,6 +309,77 @@ export default function App() {
     }
   };
 
+  const handleRegisterSubmit = (e) => {
+    e.preventDefault();
+    const cleanName = regName.trim() || "Minik Kaşif";
+    const newProfile = {
+      id: "p_" + Date.now(),
+      name: cleanName,
+      age: selectedAge,
+      parentNote: regParentNote.trim(),
+      stars: stars || 0,
+      createdAt: Date.now()
+    };
+
+    setChildName(cleanName);
+    setProfiles((prev) => [newProfile, ...prev.filter((p) => p.name.toLowerCase() !== cleanName.toLowerCase())].slice(0, 8));
+
+    if (db) {
+      set(ref(db, `minikdil/profiles/${newProfile.id}`), newProfile);
+    }
+
+    setHasEntered(true);
+    setActiveTab("cards");
+    speakText(`Welcome ${cleanName}!`, 0.95, "en-US");
+    showToast(`Hoş geldin ${cleanName}!`);
+  };
+
+  const handleLoginSubmit = (e) => {
+    e.preventDefault();
+    const trimmed = loginName.trim();
+
+    if (trimmed.toUpperCase() === "FD" && loginAdminPass === ADMIN_PASS) {
+      setChildName("FD");
+      setIsAdmin(true);
+      setHasEntered(true);
+      setActiveTab("admin");
+      showToast("FD Yönetici girişi yapıldı");
+      return;
+    }
+
+    if (!trimmed) {
+      showToast("Lütfen profil adı girin");
+      return;
+    }
+
+    const found = profiles.find((p) => p.name.toLowerCase() === trimmed.toLowerCase());
+    if (found) {
+      setChildName(found.name);
+      if (found.age) setSelectedAge(found.age);
+      if (typeof found.stars === "number") setStars(found.stars);
+      setHasEntered(true);
+      setActiveTab("cards");
+      speakText(`Welcome back ${found.name}!`, 0.95, "en-US");
+      showToast(`Tekrar hoş geldin ${found.name}!`);
+      return;
+    }
+
+    setChildName(trimmed);
+    setHasEntered(true);
+    setActiveTab("cards");
+    speakText(`Hello ${trimmed}!`, 0.95, "en-US");
+    showToast(`${trimmed} profiliyle giriş yapıldı`);
+  };
+
+  const handleQuickProfileSelect = (prof) => {
+    setChildName(prof.name);
+    if (prof.age) setSelectedAge(prof.age);
+    if (typeof prof.stars === "number") setStars(prof.stars);
+    setHasEntered(true);
+    setActiveTab("cards");
+    speakText(`Welcome ${prof.name}!`, 0.95, "en-US");
+  };
+
   const ageCards = useMemo(() => {
     return cards.filter((c) => c.age === selectedAge);
   }, [cards, selectedAge]);
@@ -269,8 +401,7 @@ export default function App() {
     setActiveCard(card);
     speakText(card.en, slow ? 0.65 : 0.95, "en-US");
     setStars((prev) => prev + 1);
-    setFeedback(`+1 Yıldız! "${card.en}" (${card.tr})`);
-    setTimeout(() => setFeedback(""), 1800);
+    showToast(`+1 Yıldız! "${card.en}" (${card.tr})`);
   };
 
   const toggleFavorite = (e, id) => {
@@ -293,10 +424,10 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (activeTab === "game") {
+    if (hasEntered && activeTab === "game") {
       setupQuiz();
     }
-  }, [activeTab, selectedAge, cards]);
+  }, [hasEntered, activeTab, selectedAge, cards]);
 
   const handleAnswer = (option) => {
     if (!quizQuestion || quizResult) return;
@@ -330,8 +461,7 @@ export default function App() {
       set(ref(db, `minikdil/cards/${item.id}`), item);
     }
     setNewCard({ ...newCard, en: "", tr: "", sentence: "" });
-    setFeedback("Yeni kelime kartı eklendi!");
-    setTimeout(() => setFeedback(""), 1800);
+    showToast("Yeni kelime kartı eklendi!");
   };
 
   const handleDeleteCard = (id) => {
@@ -341,7 +471,241 @@ export default function App() {
     }
   };
 
-  const currentAgeObj = AGE_GROUPS.find((g) => g.id === selectedAge) || AGE_GROUPS[1];
+  const currentAgeObj = AGE_GROUPS.find((g) => g.id === selectedAge) || AGE_GROUPS[0];
+
+  if (!hasEntered) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-600 via-purple-600 to-rose-500 flex items-center justify-center p-4 text-slate-800">
+        {feedback && (
+          <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-slate-950 text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-xl">
+            {feedback}
+          </div>
+        )}
+
+        <div className="w-full max-w-md bg-white/95 backdrop-blur-xl rounded-[2rem] shadow-2xl border border-white/60 overflow-hidden">
+          {/* ÜST VİTRİN */}
+          <div className="bg-gradient-to-r from-indigo-950 via-indigo-900 to-purple-900 text-white p-6 relative">
+            <div className="flex items-center justify-between">
+              <div className="inline-flex items-center gap-2 bg-white/15 px-3 py-1 rounded-full text-[11px] font-bold tracking-wide">
+                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                0–12 YAŞ GÖRSEL & SESLİ İNGİLİZCE
+              </div>
+              <span className="text-xs font-extrabold text-amber-300 bg-amber-400/15 px-2.5 py-1 rounded-full">
+                PWA Hazır
+              </span>
+            </div>
+
+            <div className="mt-4 flex items-center justify-between gap-4">
+              <div>
+                <h1 className="text-3xl font-black tracking-tight">MinikDil</h1>
+                <p className="text-xs text-indigo-100/90 mt-1 leading-relaxed">
+                  Bebeklikten ilkokula yaşa özel görsel kartlar, yavaş telaffuz ve ödüllü sesli oyunlar.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => speakText(currentAgeObj.previewWord, 0.85, "en-US")}
+                className="shrink-0 w-20 h-20 rounded-3xl bg-white/15 hover:bg-white/25 border border-white/20 flex flex-col items-center justify-center transition active:scale-95"
+                title="Örnek sesi dinle"
+              >
+                <span className="text-3xl leading-none">{currentAgeObj.previewEmoji}</span>
+                <span className="text-[11px] font-extrabold mt-1 flex items-center gap-1">
+                  <Volume2 className="w-3 h-3 text-amber-300" /> {currentAgeObj.previewWord}
+                </span>
+              </button>
+            </div>
+
+            {/* 3 HIZLI DEĞER KARTI */}
+            <div className="grid grid-cols-3 gap-2 mt-5 text-center">
+              <div className="bg-white/10 rounded-2xl py-2 px-1.5">
+                <div className="text-xs font-extrabold text-amber-300">4 Yaş Grubu</div>
+                <div className="text-[10px] text-indigo-100">0-2 / 3-5 / 6-8 / 9-12</div>
+              </div>
+              <div className="bg-white/10 rounded-2xl py-2 px-1.5">
+                <div className="text-xs font-extrabold text-emerald-300">Canlı Ses</div>
+                <div className="text-[10px] text-indigo-100">Normal & Yavaş</div>
+              </div>
+              <div className="bg-white/10 rounded-2xl py-2 px-1.5">
+                <div className="text-xs font-extrabold text-pink-300">Yıldız Sistemi</div>
+                <div className="text-[10px] text-indigo-100">Oyun & İlerleme</div>
+              </div>
+            </div>
+          </div>
+
+          {/* FORM GÖVDESİ */}
+          <div className="p-5 space-y-4">
+            {/* KAYIT / GİRİŞ SEÇİCİ */}
+            <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1.5 rounded-2xl">
+              <button
+                type="button"
+                onClick={() => setAuthMode("register")}
+                className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-extrabold transition ${
+                  authMode === "register"
+                    ? "bg-white text-indigo-700 shadow-sm"
+                    : "text-slate-600"
+                }`}
+              >
+                <UserPlus className="w-4 h-4" /> Yeni Profil Kaydı
+              </button>
+              <button
+                type="button"
+                onClick={() => setAuthMode("login")}
+                className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-extrabold transition ${
+                  authMode === "login"
+                    ? "bg-white text-indigo-700 shadow-sm"
+                    : "text-slate-600"
+                }`}
+              >
+                <LogIn className="w-4 h-4" /> Giriş Yap
+              </button>
+            </div>
+
+            {/* YAŞ GRUBU SEÇİMİ */}
+            <div>
+              <label className="block text-xs font-extrabold text-slate-700 mb-2">
+                Öğrenci Yaş Grubu Seçin
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {AGE_GROUPS.map((g) => {
+                  const Icon = g.icon;
+                  const active = selectedAge === g.id;
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedAge(g.id);
+                        speakText(g.previewWord, 0.85, "en-US");
+                      }}
+                      className={`p-3 rounded-2xl border text-left transition flex items-center gap-2.5 ${
+                        active
+                          ? `bg-gradient-to-r ${g.color} text-white border-transparent shadow-md`
+                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${active ? "bg-white/20" : "bg-white border border-slate-200"}`}>
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-black leading-tight">{g.title}</div>
+                        <div className={`text-[10px] truncate ${active ? "text-white/90" : "text-slate-500"}`}>
+                          {g.badge}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {authMode === "register" ? (
+              <form onSubmit={handleRegisterSubmit} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-extrabold text-slate-700 mb-1">
+                    Çocuk / Öğrenci Adı
+                  </label>
+                  <input
+                    type="text"
+                    value={regName}
+                    onChange={(e) => setRegName(e.target.value)}
+                    placeholder="Örn: Zeynep, Emir veya Minik Kaşif"
+                    className="w-full border border-slate-300 focus:border-indigo-500 focus:outline-none rounded-2xl px-4 py-3 text-sm bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-extrabold text-slate-700 mb-1">
+                    Ebeveyn Notu / Hedef (İsteğe Bağlı)
+                  </label>
+                  <input
+                    type="text"
+                    value={regParentNote}
+                    onChange={(e) => setRegParentNote(e.target.value)}
+                    placeholder="Örn: Günde 10 dakika hayvan ve renk kelimeleri"
+                    className="w-full border border-slate-300 focus:border-indigo-500 focus:outline-none rounded-2xl px-4 py-2.5 text-xs bg-white"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-extrabold py-3.5 rounded-2xl text-sm shadow-lg flex items-center justify-center gap-2 transition active:scale-[0.99]"
+                >
+                  <Play className="w-4 h-4 fill-white" /> Profil Oluştur ve Başla
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleLoginSubmit} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-extrabold text-slate-700 mb-1">
+                    Profil Adı veya Yönetici Kullanıcı Adı
+                  </label>
+                  <input
+                    type="text"
+                    value={loginName}
+                    onChange={(e) => setLoginName(e.target.value)}
+                    placeholder="Profil adı veya FD"
+                    className="w-full border border-slate-300 focus:border-indigo-500 focus:outline-none rounded-2xl px-4 py-3 text-sm bg-white"
+                  />
+                </div>
+
+                {loginName.trim().toUpperCase() === "FD" && (
+                  <div>
+                    <label className="block text-xs font-extrabold text-slate-700 mb-1">
+                      FD Yönetici Şifresi
+                    </label>
+                    <input
+                      type="password"
+                      value={loginAdminPass}
+                      onChange={(e) => setLoginAdminPass(e.target.value)}
+                      placeholder="Yönetici şifresi"
+                      className="w-full border border-slate-300 focus:border-indigo-500 focus:outline-none rounded-2xl px-4 py-2.5 text-sm bg-white"
+                    />
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  className="w-full bg-slate-900 hover:bg-slate-800 text-white font-extrabold py-3.5 rounded-2xl text-sm shadow-lg flex items-center justify-center gap-2 transition active:scale-[0.99]"
+                >
+                  Giriş Yap <ArrowRight className="w-4 h-4" />
+                </button>
+
+                {profiles.length > 0 && (
+                  <div className="pt-1">
+                    <div className="text-[11px] font-bold text-slate-500 mb-1.5">Kayıtlı Profiller:</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {profiles.map((prof) => (
+                        <button
+                          key={prof.id}
+                          type="button"
+                          onClick={() => handleQuickProfileSelect(prof)}
+                          className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold border border-indigo-200 flex items-center gap-1"
+                        >
+                          <Award className="w-3.5 h-3.5" /> {prof.name} ({prof.age})
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </form>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setHasEntered(true);
+                setActiveTab("cards");
+              }}
+              className="w-full text-center text-xs font-bold text-slate-500 hover:text-slate-800 py-1"
+            >
+              Kayıt olmadan seçili yaş grubuyla hemen incele →
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-indigo-50 via-white to-amber-50 text-slate-800 pb-24">
@@ -362,6 +726,13 @@ export default function App() {
               <Star className="w-4 h-4 fill-amber-400 text-amber-500" />
               <span>{stars}</span>
             </div>
+            <button
+              onClick={() => setHasEntered(false)}
+              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700"
+              title="Giriş / Profil Ekranı"
+            >
+              <LogIn className="w-5 h-5" />
+            </button>
             <button
               onClick={() => setActiveTab(activeTab === "admin" ? "cards" : "admin")}
               className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700"
@@ -643,8 +1014,7 @@ export default function App() {
                       setIsAdmin(true);
                       setAdminPassInput("");
                     } else {
-                      setFeedback("Şifre hatalı");
-                      setTimeout(() => setFeedback(""), 1500);
+                      showToast("Şifre hatalı");
                     }
                   }}
                   className="w-full bg-slate-900 text-white font-bold py-2.5 rounded-2xl text-sm"
